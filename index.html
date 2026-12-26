@@ -474,7 +474,7 @@ function makeMachine(o = {}) {
       if (a.held) { a.keep = false; continue; }
       if (a.x + a.r > W) C.push({ a, nx: 1, ny: 0, p: a.x + a.r - W }); if (a.x - a.r < 0) C.push({ a, nx: -1, ny: 0, p: a.r - a.x });
       if (a.y + a.r > H && a.x > CX - DW) C.push({ a, nx: 0, ny: 1, p: a.y + a.r - H, belt: M.belt }); if (a.y > a.r + 40) a.in = true; else if (a.in && a.y - a.r < 24) C.push({ a, nx: 0, ny: -1, p: 24 + a.r - a.y });
-      if (a.keep && a.x < CX + a.r) C.push({ a, nx: -1, ny: 0, p: CX + a.r - a.x });       // heavy ones from a new patch may not roll into the hole by themselves
+      if (a.keep && a.x < CX + a.r && a.x > CX - 12) C.push({ a, nx: -1, ny: 0, p: CX + a.r - a.x });       // heavy ones from a new patch may not roll into the hole by themselves
       const px = Math.max(CX - DW, Math.min(CX, a.x)), py = Math.max(DT, a.y), dx = px - a.x, dy = py - a.y, d = Math.hypot(dx, dy); if (d < a.r && d > 0.01) C.push({ a, nx: dx / d, ny: dy / d, p: a.r - d });
     }
     return C;
@@ -506,7 +506,7 @@ function makeMachine(o = {}) {
   }
   function tricks(h) {
     M.time += h; for (const b of [...M.balls]) if (b.fuse > 0 && (b.fuse -= h) <= 0) boom(b);
-    if (stage.belt) { const p = (M.time / 4.5) % 2, e = Math.min(1, Math.min(p % 1, 1 - (p % 1)) * 9); M.belt = (p < 1 ? 1 : -1) * BELT * (1 + 0.05 * M.fed) * e; const way = p < 1 ? 1 : -1;
+    if (stage.belt) { const p = (M.time / 4.5) % 2, e = Math.min(1, Math.min(p % 1, 1 - (p % 1)) * 9); M.belt = (p < 1 ? 1 : -1) * BELT * (1 + 0.05 * M.fed) * e; const way = p < 1 ? 1 : -1; if (!M.way) M.wasX = M.hero()?.x;
       if (M.way && way !== M.way) { tell('jolt'); for (const b of M.balls) if (!b.held && b.y + b.r > H - 60) { b.vy -= 150 + rnd() * 90; b.vx += way * 60; } const q = M.hero(); if (q && !q.held && Math.abs(q.x - (M.wasX ?? -99)) < 16) { q.vy = -430; q.vx = way * 70; } M.wasX = q ? q.x : -99; } M.way = way;       // it jerks when it turns round, which shakes jams loose, and a hero who is stuck hops out on top
     }
     if (M.hatch && (M.hatch.t -= h) <= 0) { const q = M.hatch; M.hatch = null; add(q.kind, q.x, -30); tell('feed'); if (M.balls.length < 9) deliver(); }
@@ -519,7 +519,7 @@ function makeMachine(o = {}) {
     let best = null, y = H - 40; for (const b of M.balls) { const d = x - b.x; if (Math.abs(d) >= b.r) continue; const top = b.y - Math.sqrt(b.r * b.r - d * d) - 8; if (top < y) { y = top; best = b; } } return { b: best, y };
   }
   M.under = under;
-  M.home = () => M.st === 'aim' && M.x >= CX + 12; M.grab = () => { if (!M.home()) return false; M.near = 0; go('drop'); tell('drop'); return true; };
+  M.home = () => M.st === 'aim' && M.x >= CX + 12; M.grab = () => { if (!M.home()) return false; M.near = 0; M.aim = under().b; M.aimX = M.aim ? M.aim.x : 0; go('drop'); tell('drop'); return true; };
   function claw(h, inp) {
     M.stT += h; let want = 0; const carry = M.st === 'carry', lo = carry ? (CX - DW) / 2 : CX + 14, hi = W - 20;
     if (M.st === 'aim' || carry) want = inp.to != null ? Math.sign(inp.to - M.x) * Math.min(1, Math.sqrt(Math.abs(inp.to - M.x) / 34), Math.abs(inp.to - M.x) / 9) : inp.dir || 0;
@@ -528,6 +528,7 @@ function makeMachine(o = {}) {
     const ac = (M.v - v0) / h, low = M.st === 'drop' || M.st === 'close'; M.om += (-54 * Math.sin(M.th) - (low ? 10 : M.st === 'aim' ? 7 : 2.6) * M.om - ((ac * pow.swing) / 46) * Math.cos(M.th)) * h; M.th += M.om * h; M.th = Math.max(-0.62, Math.min(0.62, M.th)); M.swing = Math.max(M.swing * (1 - 3 * h), Math.abs(M.th));
     if (M.st === 'aim') { if (M.run && (M.left -= h) <= 0) { M.left = 0; M.late = true; } }
     else if (M.st === 'drop') {
+      if (M.aim) { M.x += Math.max(-150 * h, Math.min(150 * h, M.aim.x - M.aimX)); M.aimX = M.aim.x; }      // it goes along with what it was aimed at, so a green frame stays true on the moving floor
       const u = under(); if (u.b && M.near < NUDGE) { const e = u.b.x - M.cx(), k = Math.sign(e) * Math.min(Math.abs(e), 60 * h, NUDGE - M.near); M.x += k; M.near += Math.abs(k); }       // a small helping hand
       M.y += 540 * h; if (M.y >= u.y) { M.y = u.y; M.ball = null; const b = u.b, dx = b ? M.cx() - b.x : 0; if (b && Math.abs(dx) < b.r * 0.72) { M.ball = b; M.q = Math.abs(dx) <= 3.5 ? 2 : Math.abs(dx) <= 10 ? 1 : 0; } else if (b) { b.vx -= Math.sign(dx) * 90; b.w -= Math.sign(dx) * 3; } go('close'); tell('close', M.ball); }
     } else if (M.st === 'close') {
@@ -562,7 +563,7 @@ function makeMachine(o = {}) {
   const total = 1 + ['slime', 'gem', 'bomb', 'fake'].reduce((a, k) => a + (stage[k] || 0), 0);
   for (let i = 0; i < 12; i++) { fill(); const q = M.hero(); if (q && q.x > (stage.deep ? 140 : 196) && M.balls.length === total && (stage.deep ? M.under(q.x).b !== q : !M.balls.some((b) => b.y < q.y - 20)) && !M.balls.some((b) => b.y < 96)) break; }
   // a new hero after a lost 50/50, with a "patch": heavy iron capsules fall on top of her
-  M.patch = () => { M.fed = Math.max(0, M.fed - 4); const x = W - 74; add('hero', x, -30); const k = stage.belt ? 2 : 3; for (let i = 0; i < k; i++) add('iron', x + [0, -30, 34][i], -230 - i * 60).keep = true; };
+  M.patch = () => { M.fed = Math.max(0, M.fed - 4); const x = W - 74; add('hero', x, -30).keep = true; const k = stage.belt ? 2 : 3; for (let i = 0; i < k; i++) add('iron', x + [0, -30, 34][i], -230 - i * 60).keep = true; };
   return M;
 }
 </script>
@@ -698,6 +699,7 @@ const build = (i) => { HI = i; M = makeMachine({ stage: i, pow: powers(got.map((
 function start() { got = []; tokens = paid = n = pity = lost = slimes = shown = 0; stage = 0; tip = 0; moved = 0; told = {}; enter(true); }
 function resume() { const q = save.run; if (!q) return start(); ({ stage, tokens, paid, n, pity, lost, slimes } = q); got = [...q.got]; shown = usd(paid); tip = n > 2 ? 4 : 0; moved = 0; if (q.done) { screen('play'); Sound.start(); slide = 0; build(stage); return finish(); } enter(q.fresh); }
 function enter(fresh) {                    // walk up to machine number `stage`
+  due = 0;
   if (fresh) { tokens += FREE; pity = lost = 0; } if (stage) tip = 4; asked = 0; sc = sign = talk = null; dim = 0; want = 0; sureT = 0; mood = 'kind'; parts = []; pops = []; inp.to = null; hold.clear(); keys.clear(); build(stage); M.run = false; slide = 1; lock = 0.9; store();
   screen('play'); Sound.start(); Sound.mood(track()); fx('next'); spoken(`Machine ${stage + 1} of 5: ${HEROES[stage].n}. ${tokens} free grabs. ${(HEROES[stage].trick || []).join(' ')}`);
 }
@@ -709,6 +711,7 @@ function grab() {                          // drop the claw. Free grabs go first
 }
 const LINES = [() => 'She’s so close!', () => 'Just one more!', () => `You already paid ${money(usd(paid))}. Don’t stop now!`, () => 'I have a good feeling.', () => 'Quitting now would be a waste!'];
 const WHY = { loose: ['OFF CENTER!', 'Grab when the frame is green.'], swing: ['TOO WILD!', 'Swinging loosens the claw. Go calmly.'], slow: ['TOO SLOW!', 'A yellow grab won’t last. Hurry!'] }; let told = {};      // the first slip of every kind explains itself
+const landing = () => M.balls.some((b) => !b.held && b.x < CX - DW); let due = 0;        // the last free grab may still bring something: nobody is out of gems, or can pay, before it has landed
 function events(real) {
   for (const e of M.ev) {
     const x = MX + e.x, y = WT + e.y;
@@ -724,7 +727,7 @@ function events(real) {
     else if (e.k === 'save') { fx('save'); if (real) { say('CAUGHT!', 'Nine lives: that slip didn’t count.', 1.6); burst(x, y, PARTY, 14); } }
     else if (e.k === 'slip') { const her = e.b.r === 27; fx('slip', her ? 1 : 1.2); if (real) { const w = WHY[e.v]; if (!told[e.v]) { told[e.v] = 1; say(w[0], w[1], 2.8, 'red'); } else pop(her && e.x < CX + 62 ? 'SO CLOSE!' : w[0], x, WT + 150, 'red', her ? 3 : 2, 1.1); mood = 'sly'; if (her) shake(0.14); } }
     else if (e.k === 'out') { if (out(e.b, real)) break; }
-    else if (e.k === 'ready' && real) ready();
+    else if (e.k === 'ready' && real) { if (!free() && landing()) due = 1; else ready(); }
   }
   M.ev.length = 0;
 }
@@ -774,7 +777,7 @@ function tick(d) {
   else if (mode === 'play') {
     if (slide > 0) return void (M.ev.length = 0); const q = steer(), was = M.left; if (M.st === 'aim' && (q.dir || q.to != null)) { moved += d; if (tip < 1 && moved > 0.5) tip = 1; }
     M.step(d, lock > 0 && M.st === 'aim' ? {} : q); Sound.motor(M.st === 'aim' || M.st === 'carry' ? Math.abs(M.v) / SPEED : 0); const hot = M.ball?.held && !M.full && M.grip < 0.45; if (hot && Math.floor(t * 12) !== Math.floor((t - d) * 12)) fx('tick', 1.4 - M.grip, 0.6);
-    if (M.st === 'aim' && M.run) { const a = Math.ceil(was), b = Math.ceil(M.left); if (b !== a && b <= 3 && b > 0) { fx('tick', 1.2); if (b === 3) say('HURRY!', 'The clock wants you to panic.', 1.4, 'red'); } } events(true); if (mode === 'play' && M.home() && ((M.late && free()) || want > 0)) grab();
+    if (M.st === 'aim' && M.run) { const a = Math.ceil(was), b = Math.ceil(M.left); if (b !== a && b <= 3 && b > 0) { fx('tick', 1.2); if (b === 3) say('HURRY!', 'The clock wants you to panic.', 1.4, 'red'); } } events(true); if (due > 0) { if (mode !== 'play') due = 0; else if (landing() && (due -= d) > 0) lock = Math.max(lock, 0.05); else { due = 0; ready(); } } if (mode === 'play' && M.home() && ((M.late && free()) || want > 0)) grab();
   } else if (mode === 'reveal') stepReveal(d);
   else if (mode === 'leave') { sc.p += d / LEAVE; const all = DAYS * sc.gone, day = Math.min(all, Math.floor(all * clamp(sc.p * 1.12) ** 1.8)); if (Math.floor((day / all) * 16) !== Math.floor((sc.day / all) * 16)) fx('gem', 0.8 + day / all / 2, 0.4); sc.day = day; if (sc.p >= 1) { const many = sc.gone > 1; mode = 'back'; dim = 0; build(stage); M.gold = true; sc = { p: 0 }; say(many ? 'THEY’RE BACK!' : 'SHE’S BACK!', '27,000 free gems = 168 chests.', 3, 'gold'); fx('back'); } }
 }
